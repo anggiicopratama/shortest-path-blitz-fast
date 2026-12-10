@@ -2,7 +2,7 @@ import heapq
 import random
 import unittest
 
-from main import solve
+from main import solve, solve_full
 
 
 def reference(n, edges, queries):
@@ -37,8 +37,10 @@ def encode(n, edges, queries):
 class SolverTests(unittest.TestCase):
     def check(self, n, edges, queries):
         expected = reference(n, edges, queries)
-        actual = list(map(int, solve(encode(n, edges, queries)).split()))
-        self.assertEqual(actual, expected)
+        data = encode(n, edges, queries)
+        for implementation in (solve, solve_full):
+            actual = list(map(int, implementation(data).split()))
+            self.assertEqual(actual, expected)
 
     def test_edges(self):
         self.check(1, [], [(0, 0)])

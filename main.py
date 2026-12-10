@@ -1,7 +1,8 @@
-import _json
-import heapq
+import gc
+
+gc.disable()
+
 import os
-from itertools import islice
 
 
 class ScannerContext:
@@ -13,11 +14,11 @@ class ScannerContext:
     object_pairs_hook = None
     parse_object = None
     parse_array = None
-    parse_string = _json.scanstring
+    parse_string = None
     memo = {}
 
 
-scan = _json.make_scanner(ScannerContext())
+scan = None
 translate = bytes.maketrans(b" \n", b",,")
 
 
@@ -46,6 +47,86 @@ def forward_fresh(adj, groups, answers, n):
                 nd = d + w
                 if nd < dist[v]:
                     dist[v] = nd
+
+
+def dial_fresh(adj, groups, answers, n, modulus):
+    inf = 1 << 60
+    for source, targets in groups.items():
+        target_table = [None] * n
+        for t, indices in targets.items():
+            target_table[t] = indices
+        remaining = len(targets)
+        dist = [inf] * n
+        dist[source] = 0
+        buckets = [[] for _ in range(modulus)]
+        buckets[0].append(source)
+        pending = 1
+        d = 0
+        while pending:
+            bucket = buckets[d % modulus]
+            if not bucket:
+                d += 1
+                continue
+            u = bucket.pop()
+            pending -= 1
+            if d != dist[u]:
+                continue
+            indices = target_table[u]
+            if indices is not None:
+                target_table[u] = None
+                text = str(d)
+                for i in indices:
+                    answers[i] = text
+                remaining -= 1
+                if not remaining:
+                    break
+            for v, w in adj[u]:
+                nd = d + w
+                if nd < dist[v]:
+                    dist[v] = nd
+                    buckets[nd % modulus].append(v)
+                    pending += 1
+
+
+def dial_reused(adj, groups, answers, n, modulus):
+    inf = 1 << 60
+    dist = [inf] * n
+    touched = []
+    for source, targets in groups.items():
+        for u in touched:
+            dist[u] = inf
+        touched.clear()
+        dist[source] = 0
+        touched.append(source)
+        buckets = [[] for _ in range(modulus)]
+        buckets[0].append(source)
+        pending = 1
+        d = 0
+        while pending:
+            bucket = buckets[d % modulus]
+            if not bucket:
+                d += 1
+                continue
+            u = bucket.pop()
+            pending -= 1
+            if d != dist[u]:
+                continue
+            indices = targets.get(u)
+            if indices is not None:
+                del targets[u]
+                text = str(d)
+                for i in indices:
+                    answers[i] = text
+                if not targets:
+                    break
+            for v, w in adj[u]:
+                nd = d + w
+                if nd < dist[v]:
+                    if dist[v] == inf:
+                        touched.append(v)
+                    dist[v] = nd
+                    buckets[nd % modulus].append(v)
+                    pending += 1
 
 
 def binary_fresh(adj, groups, answers, n):
@@ -138,87 +219,80 @@ def binary_reused(adj, groups, answers, n):
                 break
 
 
-def dial_fresh(adj, groups, answers, n, modulus):
+def small_solve(data, n, m, q):
+    values = iter(map(int, data.split()))
+    next(values)
+    next(values)
+    next(values)
+    answers = ["-1"] * q
+
+    if not m:
+        for i, (s, t) in enumerate(zip(values, values)):
+            if s == t:
+                answers[i] = "0"
+        return "\n".join(answers) + "\n"
+
+    adj = [[] for _ in range(n)]
+    for _ in range(m):
+        u = next(values)
+        v = next(values)
+        w = next(values)
+        adj[u].append((v, w))
+
+    groups = {}
+    for i, (s, t) in enumerate(zip(values, values)):
+        if s == t:
+            answers[i] = "0"
+        else:
+            targets = groups.get(s)
+            if targets is None:
+                groups[s] = {t: [i]}
+            else:
+                targets.setdefault(t, []).append(i)
+
     inf = 1 << 60
     for source, targets in groups.items():
-        target_table = [None] * n
-        for t, indices in targets.items():
-            target_table[t] = indices
-        remaining = len(targets)
         dist = [inf] * n
+        done = [False] * n
         dist[source] = 0
-        buckets = [[] for _ in range(modulus)]
-        buckets[0].append(source)
-        pending = 1
-        d = 0
-        while pending:
-            bucket = buckets[d % modulus]
-            if not bucket:
-                d += 1
-                continue
-            u = bucket.pop()
-            pending -= 1
-            if d != dist[u]:
-                continue
-            indices = target_table[u]
+        remaining = len(targets)
+        while remaining:
+            best = inf
+            u = -1
+            for i, d in enumerate(dist):
+                if not done[i] and d < best:
+                    best = d
+                    u = i
+            if u < 0:
+                break
+            done[u] = True
+            indices = targets.get(u)
             if indices is not None:
-                target_table[u] = None
-                text = str(d)
+                del targets[u]
+                text = str(best)
                 for i in indices:
                     answers[i] = text
                 remaining -= 1
                 if not remaining:
                     break
             for v, w in adj[u]:
-                nd = d + w
+                nd = best + w
                 if nd < dist[v]:
                     dist[v] = nd
-                    buckets[nd % modulus].append(v)
-                    pending += 1
+
+    return "\n".join(answers) + "\n"
 
 
-def dial_reused(adj, groups, answers, n, modulus):
-    inf = 1 << 60
-    dist = [inf] * n
-    touched = []
-    for source, targets in groups.items():
-        for u in touched:
-            dist[u] = inf
-        touched.clear()
-        dist[source] = 0
-        touched.append(source)
-        buckets = [[] for _ in range(modulus)]
-        buckets[0].append(source)
-        pending = 1
-        d = 0
-        while pending:
-            bucket = buckets[d % modulus]
-            if not bucket:
-                d += 1
-                continue
-            u = bucket.pop()
-            pending -= 1
-            if d != dist[u]:
-                continue
-            indices = targets.get(u)
-            if indices is not None:
-                del targets[u]
-                text = str(d)
-                for i in indices:
-                    answers[i] = text
-                if not targets:
-                    break
-            for v, w in adj[u]:
-                nd = d + w
-                if nd < dist[v]:
-                    if dist[v] == inf:
-                        touched.append(v)
-                    dist[v] = nd
-                    buckets[nd % modulus].append(v)
-                    pending += 1
+def solve_full(data):
+    global _json, heapq, islice, scan
+    import _json
+    import heapq
+    from itertools import islice
 
+    if scan is None:
+        ScannerContext.parse_string = _json.scanstring
+        scan = _json.make_scanner(ScannerContext())
 
-def solve(data):
     values = iter(scan("[" + data[:-1].translate(translate).decode() + "]", 0)[0])
     n = next(values)
     m = next(values)
@@ -260,6 +334,13 @@ def solve(data):
             binary_reused(adj, groups, answers, n)
 
     return "\n".join(answers) + "\n"
+
+
+def solve(data):
+    n, m, q = map(int, data[:data.find(b"\n")].split())
+    if not m or (n <= 8 and m <= 32):
+        return small_solve(data, n, m, q)
+    return solve_full(data)
 
 
 def main():

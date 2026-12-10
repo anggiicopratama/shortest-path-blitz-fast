@@ -20,7 +20,7 @@ The solver groups queries by source and target, stops each search after all of i
 - a Dial bucket queue for maximum edge weights up to 64;
 - packed-integer Dijkstra heaps with deferred `heappushpop` for general weights.
 
-Parsing uses the C `_json` scanner. Small-source cases use fresh distance and target tables; many-source cases reuse distance storage and only reset touched nodes. POSIX I/O and `_exit` avoid unnecessary shutdown work.
+Large inputs use the C `_json` scanner; very small graphs and no-edge cases use a lightweight parser and dense search. Small-source cases use fresh distance and target tables, while many-source cases reuse distance storage and only reset touched nodes. Cyclic GC is disabled for the one-shot process, and POSIX I/O plus `_exit` avoid unnecessary shutdown work.
 
 ## Local grading
 
