@@ -14,7 +14,7 @@ An exact adaptive shortest-path solver for the [Shortest Path Blitz bounty](http
 
 ## Solver
 
-The solver reuses work across queries. Dense unique-target sets use full per-source searches and distance maps with no per-node target lookup; other cases group queries by source and target and stop after all targets are settled. It selects among:
+The solver groups queries by source and target, stops each search after all of its targets are settled, and reuses answers for repeated pairs. It selects among:
 
 - a linear scan for graphs whose edges all point forward in node-id order;
 - a Dial bucket queue for maximum edge weights up to 64;

@@ -50,23 +50,6 @@ class SolverTests(unittest.TestCase):
         self.check(4, [(0, 1, 5), (1, 2, 5), (0, 2, 11), (2, 3, 2**31)], [(0, 3)])
         self.check(4, [(0, 1, 2**50), (1, 2, 2**50), (2, 3, 2**50), (0, 3, 2**62)], [(0, 3)])
 
-    def test_dense_zero_grouping(self):
-        rng = random.Random(907)
-        for mode in ("forward", "dial", "binary"):
-            n = 80
-            edges = []
-            for _ in range(400):
-                if mode == "forward":
-                    u = rng.randrange(n - 1)
-                    v = rng.randrange(u + 1, n)
-                else:
-                    u = rng.randrange(n)
-                    v = rng.randrange(n)
-                weight = rng.randrange(100, 1000) if mode != "dial" else rng.randrange(10)
-                edges.append((u, v, weight))
-            queries = [(i % 2, rng.randrange(n)) for i in range(1200)]
-            self.check(n, edges, queries)
-
     def test_random(self):
         rng = random.Random(20261210)
         for case in range(400):
