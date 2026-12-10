@@ -219,6 +219,80 @@ def binary_reused(adj, groups, answers, n):
                 break
 
 
+def zero_grouping(adj, sources, queries, n, forward, max_weight):
+    inf = 1 << 60
+    maps = {}
+    if forward:
+        for source in sources:
+            dist = [inf] * n
+            dist[source] = 0
+            for u in range(source, n):
+                d = dist[u]
+                if d == inf:
+                    continue
+                for v, w in adj[u]:
+                    nd = d + w
+                    if nd < dist[v]:
+                        dist[v] = nd
+            maps[source] = dist
+    elif max_weight <= 64:
+        modulus = max_weight + 1
+        for source in sources:
+            dist = [inf] * n
+            dist[source] = 0
+            buckets = [[] for _ in range(modulus)]
+            buckets[0].append(source)
+            pending = 1
+            d = 0
+            while pending:
+                bucket = buckets[d % modulus]
+                if not bucket:
+                    d += 1
+                    continue
+                u = bucket.pop()
+                pending -= 1
+                if d != dist[u]:
+                    continue
+                for v, w in adj[u]:
+                    nd = d + w
+                    if nd < dist[v]:
+                        dist[v] = nd
+                        buckets[nd % modulus].append(v)
+                        pending += 1
+            maps[source] = dist
+    else:
+        push = heapq.heappush
+        pop = heapq.heappop
+        pushpop = heapq.heappushpop
+        for source in sources:
+            dist = [inf] * n
+            dist[source] = 0
+            heap = []
+            code = source
+            while True:
+                d = code >> 15
+                u = code & 32767
+                if d == dist[u]:
+                    deferred = None
+                    for v, w in adj[u]:
+                        nd = d + w
+                        if nd < dist[v]:
+                            dist[v] = nd
+                            if deferred is not None:
+                                push(heap, deferred)
+                            deferred = (nd << 15) | v
+                    if deferred is not None:
+                        code = pushpop(heap, deferred) if heap else deferred
+                        continue
+                if heap:
+                    code = pop(heap)
+                else:
+                    break
+            maps[source] = dist
+
+    return ["0" if s == t else "-1" if (d := maps[s][t]) == inf else str(d) for s, t in queries]
+
+
 def small_solve(data, n, m, q):
     values = iter(map(int, data.split()))
     next(values)
@@ -308,9 +382,20 @@ def solve_full(data):
         if forward and v <= u:
             forward = False
 
+    sources = ()
+    if q <= 20000:
+        queries = list(zip(values, values))
+        sources = {s for s, t in queries if s != t}
+        if 0 < len(sources) <= 8 and q >= 512 * len(sources):
+            if len(set(queries)) >= 64 * len(sources):
+                answers = zero_grouping(adj, sources, queries, n, forward, max_weight)
+                return "\n".join(answers) + "\n"
+    else:
+        queries = zip(values, values)
+
     answers = ["-1"] * q
     groups = {}
-    for i, (s, t) in enumerate(zip(values, values)):
+    for i, (s, t) in enumerate(queries):
         if s == t:
             answers[i] = "0"
         else:
